@@ -28,5 +28,22 @@ else {
 
 }
 
-Write-Output $ip
-Write-Output $key
+
+$model = "auto"
+$prompt = Read-Host 'Prompt'
+
+$headers = @{
+    "Content-Type" = "application/json"
+    "Authorization" = "Bearer $key"
+}
+
+$body = @{
+    model = $model
+    messages = @(
+        @{ role = "user"; content = $prompt }
+    )
+} | ConvertTo-Json
+
+$requestreturn = Invoke-RestMethod -Uri ($ip + "/v1/chat/completions") -Method Post -Headers $headers -Body $body
+$response = $requestreturn.choices[0].message.content
+Write-Output $response
