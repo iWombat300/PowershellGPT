@@ -14,6 +14,7 @@ if (Test-Path -Path $configPath -PathType Leaf) {
 
     $ip = $config.IP
     $key = $config.Key
+    $model = $config.Model
 
 } 
 else {
@@ -22,10 +23,12 @@ else {
 
     $ip = Read-Host 'What is your API Domain/IP?'
     $key = Read-Host 'What is your Key?'
+    $model = Read-Host 'What model do you want to use?'
 
     $newconfig = @{
         IP = $ip
         Key = $key
+        Model = $model
     }
 
     $newconfig | ConvertTo-Yaml -OutFile ./config.yaml -Force
@@ -35,7 +38,7 @@ else {
 
 #model and header
 
-$model = "qwen/qwen3.8-27b"
+
 $headers = @{
     "Content-Type" = "application/json"
     "Authorization" = "Bearer $key"
