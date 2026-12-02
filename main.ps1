@@ -1,9 +1,12 @@
 Install-Module powershell-yaml -Scope CurrentUser
 Import-Module powershell-yaml
-
 $configPath = ".\config.yaml"
 
+# Test for config
+
 if (Test-Path -Path $configPath -PathType Leaf) {
+
+    #read config
 
     Write-Output "Reading from Yaml"
 
@@ -14,6 +17,8 @@ if (Test-Path -Path $configPath -PathType Leaf) {
 
 } 
 else {
+
+    #create config
 
     $ip = Read-Host 'What is your API Domain/IP?'
     $key = Read-Host 'What is your Key?'
@@ -28,22 +33,38 @@ else {
 
 }
 
+#model and header
 
-$model = "auto"
-$prompt = Read-Host 'Prompt'
-
+$model = "qwen/qwen3.8-27b"
 $headers = @{
     "Content-Type" = "application/json"
     "Authorization" = "Bearer $key"
 }
 
-$body = @{
-    model = $model
-    messages = @(
-        @{ role = "user"; content = $prompt }
-    )
-} | ConvertTo-Json
 
-$requestreturn = Invoke-RestMethod -Uri ($ip + "/v1/chat/completions") -Method Post -Headers $headers -Body $body
-$response = $requestreturn.choices[0].message.content
-Write-Output $response
+# prompt
+$prompt = Read-Host 'Prompt'
+
+$messages = @(@{ role = "user"; content = $prompt })
+
+while ($prompt -ne "/exit"){
+
+    $body = @{
+        model = $model
+        messages = $messages
+    } | ConvertTo-Json
+
+    #POST Request
+    $requestreturn = Invoke-RestMethod -Uri ($ip + "/v1/chat/completions") -Method Post -Headers $headers -Body $body
+
+    #Response handling
+    $response = $requestreturn.choices[0].message.content
+    $messages += @{ role = "assistant"; content = $response }
+    $output = "AI: " + $response
+    Write-Output $output
+
+    #next prompt
+    $prompt = Read-Host 'You'
+    $messages += @{ role = "user"; content = $prompt }
+
+}
