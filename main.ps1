@@ -1,8 +1,16 @@
-$configPath = ".\config.json"
+Install-Module powershell-yaml -Scope CurrentUser
+Import-Module powershell-yaml
+
+$configPath = ".\config.yaml"
 
 if (Test-Path -Path $configPath -PathType Leaf) {
 
-    Write-Output "Reading from json"
+    Write-Output "Reading from Yaml"
+
+    $config = Get-Content -Path ./config.yaml -Raw | ConvertFrom-Yaml
+
+    $ip = $config.IP
+    $key = $config.Key
 
 } 
 else {
@@ -10,20 +18,15 @@ else {
     $ip = Read-Host 'What is your API Domain/IP?'
     $key = Read-Host 'What is your Key?'
 
-    $API = @{
+    $newconfig = @{
         IP = $ip
-     Key = $key
+        Key = $key
     }
 
-    $API | ConvertTo-Json -Depth 10 | Set-Content -Path ".\config.json" -Encoding UTF8
+    $newconfig | ConvertTo-Yaml -OutFile ./config.yaml -Force
+    $config = $newconfig
 
 }
-
-
-$API = get-content config.json | convertfrom-json
-
-$ip = $API[1]
-$key = $API[0]
 
 Write-Output $ip
 Write-Output $key
