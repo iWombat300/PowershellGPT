@@ -1,3 +1,10 @@
+#requires -Version 7
+
+# TUI
+# Install-Module Microsoft.PowerShell.ConsoleGuiTools -Scope CurrentUser
+# $module = (Get-Module Microsoft.PowerShell.ConsoleGuiTools -List).ModuleBase
+# Add-Type -Path (Join-Path $module 'Terminal.Gui.dll')
+
 # yaml support
 Install-Module powershell-yaml -Scope CurrentUser
 Import-Module powershell-yaml
@@ -37,11 +44,73 @@ else {
 
 }
 
+# TUI
+#[Terminal.Gui.Application]::Init()
+#$window = [Terminal.Gui.Window]::new()
+#$window.Title = "PowershellGPT"
+
 # headers
 $headers = @{
     "Content-Type" = "application/json"
     "Authorization" = "Bearer $key"
 }
+
+# functions
+
+function AI {
+    param ($promptf)
+            # add message to history
+        $script:messages += @{ role = "user"; content = $promptf }
+
+        # new body
+        $body = @{
+            model = $model
+            messages = $messages
+        } | ConvertTo-Json
+
+        #POST Request
+        $script:requestreturn = Invoke-RestMethod -Uri ($ip + "/v1/chat/completions") -Method Post -Headers $headers -Body $body
+                
+        # Extract response
+        $script:response = $requestreturn.choices[0].message.content
+
+        # add response to history
+        $script:messages += @{ role = "assistant"; content = $response }
+
+        # Output
+        $script:output = "AI: " + $response
+}
+
+function modelSelect {
+    param ($modelf)
+    $script:model = $modelf
+        # loop for config changing
+        while($dialogfinished -ne 1){
+            $changeconfig = Read-Host 'Do you want to change the config? y/n'
+            
+            if ($changeconfig -eq "y") {
+
+                # exit loop
+                $dialogfinished = 1
+
+                # change model in config
+                $script:config.Model = $model
+                $script:config | ConvertTo-Yaml -OutFile ./config.yaml -Force
+            }
+            elseif ($changeconfig -eq "n") {
+                
+                # exit loop
+                $dialogfinished = 1
+            }
+            else {
+
+                # no valid answer
+                Write-Output "Please answer with y/n"
+            }
+        }
+    
+}
+
 
 # system prompt
  $messages = @(@{ role = "system"; content = "you are a helpful assistant, made to answer any questions" })
@@ -59,61 +128,12 @@ while ($true){
 
     # model selector
     elseif ($prompt -eq "/model") {
-        $model = Read-Host 'What model do you want to use?'
-
-        # loop for config changing
-        while($dialogfinished -ne 1){
-            $changeconfig = Read-Host 'Do you want to change the config? y/n'
-            
-            if ($changeconfig -eq "y") {
-
-                # exit loop
-                $dialogfinished = 1
-
-                # change model in config
-                $config.Model = $model
-                $config | ConvertTo-Yaml -OutFile ./config.yaml -Force
-            }
-            elseif ($changeconfig -eq "n") {
-                
-                # exit loop
-                $dialogfinished = 1
-            }
-            else {
-
-                # no valid answer
-                Write-Output "Please answer with y/n"
-            }
-        }
-
-        # without this the loop doesnt work
-        $dialogfinished = 0
-
+        modelSelect(Read-Host 'What model do you want to use?')
     }
 
     # normal procedure
     else {
-
-        # add message to history
-        $messages += @{ role = "user"; content = $prompt }
-
-        # new body
-        $body = @{
-            model = $model
-            messages = $messages
-        } | ConvertTo-Json
-
-        #POST Request
-        $requestreturn = Invoke-RestMethod -Uri ($ip + "/v1/chat/completions") -Method Post -Headers $headers -Body $body
-
-        # Extract response
-        $response = $requestreturn.choices[0].message.content
-
-        # add response to history
-        $messages += @{ role = "assistant"; content = $response }
-
-        # Output
-        $output = "AI: " + $response
+        AI($prompt)
         Write-Output ($output | ConvertFrom-Markdown -AsVT100EncodedString).VT100EncodedString.TrimEnd("`n")
 
     }
