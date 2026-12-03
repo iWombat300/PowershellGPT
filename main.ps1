@@ -4,19 +4,15 @@ Import-Module powershell-yaml
 
 # some variables
 $configPath = ".\config.yaml"
-$one = 1
 
 # Test for config
-
 if (Test-Path -Path $configPath -PathType Leaf) {
 
-    #read config
-
+    # read config
     Write-Output "Reading config"
     $config = Get-Content -Path $configPath -Raw | ConvertFrom-Yaml
 
     # extract values from config
-
     $ip = $config.IP
     $key = $config.Key
     $model = $config.Model
@@ -25,13 +21,11 @@ if (Test-Path -Path $configPath -PathType Leaf) {
 else {
 
     #ask questions
-
     $ip = Read-Host 'What is your API Domain/IP?'
     $key = Read-Host 'What is your Key?'
     $model = Read-Host 'What model do you want to use?'
 
     # save config
-
     $config = @{
         IP = $ip
         Key = $key
@@ -44,7 +38,6 @@ else {
 }
 
 # headers
-
 $headers = @{
     "Content-Type" = "application/json"
     "Authorization" = "Bearer $key"
@@ -53,8 +46,8 @@ $headers = @{
 # system prompt
  $messages = @(@{ role = "system"; content = "you are a helpful assistant, made to answer any questions" })
 
-# infinite loop
-while ($one -eq 1){
+# infinite chat loop
+while ($true){
 
     # input
     $prompt = Read-Host 'You'
@@ -73,6 +66,7 @@ while ($one -eq 1){
             $changeconfig = Read-Host 'Do you want to change the config? y/n'
             
             if ($changeconfig -eq "y") {
+
                 # exit loop
                 $dialogfinished = 1
 
@@ -96,11 +90,15 @@ while ($one -eq 1){
         $dialogfinished = 0
 
     }
-    else {
-        # add message to history
 
+    # normal procedure
+    else {
+
+        # add message to history
         $messages += @{ role = "user"; content = $prompt }
-            $body = @{
+
+        # new body
+        $body = @{
             model = $model
             messages = $messages
         } | ConvertTo-Json
@@ -116,7 +114,7 @@ while ($one -eq 1){
 
         # Output
         $output = "AI: " + $response
-        Write-Output ($output | ConvertFrom-Markdown -AsVT100EncodedString).VT100EncodedString
+        Write-Output ($output | ConvertFrom-Markdown -AsVT100EncodedString).VT100EncodedString.TrimEnd("`n")
 
     }
 }
