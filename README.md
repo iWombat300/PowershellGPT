@@ -10,6 +10,6 @@ To run the project, just run the main.ps1 file.
 
 ## Commands
 |Command|Feature|
------------------
+|-------|-------|
 |/exit|exit the chat|
 |/model|change the model|
