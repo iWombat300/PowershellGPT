@@ -1,5 +1,8 @@
+# yaml support
 Install-Module powershell-yaml -Scope CurrentUser
 Import-Module powershell-yaml
+
+# some variables
 $configPath = ".\config.yaml"
 $one = 1
 
@@ -10,8 +13,9 @@ if (Test-Path -Path $configPath -PathType Leaf) {
     #read config
 
     Write-Output "Reading config"
-
     $config = Get-Content -Path $configPath -Raw | ConvertFrom-Yaml
+
+    # extract values from config
 
     $ip = $config.IP
     $key = $config.Key
@@ -20,63 +24,81 @@ if (Test-Path -Path $configPath -PathType Leaf) {
 } 
 else {
 
-    #create config
+    #ask questions
 
     $ip = Read-Host 'What is your API Domain/IP?'
     $key = Read-Host 'What is your Key?'
     $model = Read-Host 'What model do you want to use?'
 
-    $newconfig = @{
+    # save config
+
+    $config = @{
         IP = $ip
         Key = $key
         Model = $model
     }
 
-    $newconfig | ConvertTo-Yaml -OutFile ./config.yaml -Force
-    $config = $newconfig
+    # write to config file
+    $config | ConvertTo-Yaml -OutFile ./config.yaml -Force
 
 }
 
-#model and header
-
+# headers
 
 $headers = @{
     "Content-Type" = "application/json"
     "Authorization" = "Bearer $key"
 }
 
-
-# prompt
-# $prompt = Read-Host 'Prompt'
-
+# system prompt
  $messages = @(@{ role = "system"; content = "you are a helpful assistant, made to answer any questions" })
 
+# infinite loop
 while ($one -eq 1){
 
+    # input
     $prompt = Read-Host 'You'
+
+    # exit
     if ($prompt -eq "/exit") {
         Exit
     }
+
+    # model selector
     elseif ($prompt -eq "/model") {
         $model = Read-Host 'What model do you want to use?'
 
+        # loop for config changing
         while($dialogfinished -ne 1){
             $changeconfig = Read-Host 'Do you want to change the config? y/n'
+            
             if ($changeconfig -eq "y") {
+                # exit loop
                 $dialogfinished = 1
+
+                # change model in config
                 $config.Model = $model
                 $config | ConvertTo-Yaml -OutFile ./config.yaml -Force
             }
             elseif ($changeconfig -eq "n") {
+                
+                # exit loop
                 $dialogfinished = 1
             }
             else {
+
+                # no valid answer
                 Write-Output "Please answer with y/n"
             }
         }
+
+        # without this the loop doesnt work
         $dialogfinished = 0
+
     }
     else {
+        # add message to history
+
         $messages += @{ role = "user"; content = $prompt }
             $body = @{
             model = $model
@@ -86,9 +108,13 @@ while ($one -eq 1){
         #POST Request
         $requestreturn = Invoke-RestMethod -Uri ($ip + "/v1/chat/completions") -Method Post -Headers $headers -Body $body
 
-        #Response handling
+        # Extract response
         $response = $requestreturn.choices[0].message.content
+
+        # add response to history
         $messages += @{ role = "assistant"; content = $response }
+
+        # Output
         $output = "AI: " + $response
         Write-Output ($output | ConvertFrom-Markdown -AsVT100EncodedString).VT100EncodedString
 
