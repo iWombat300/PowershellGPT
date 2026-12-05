@@ -1,140 +1,152 @@
 #requires -Version 7
 
 # TUI
-# Install-Module Microsoft.PowerShell.ConsoleGuiTools -Scope CurrentUser
-# $module = (Get-Module Microsoft.PowerShell.ConsoleGuiTools -List).ModuleBase
-# Add-Type -Path (Join-Path $module 'Terminal.Gui.dll')
+if (-not (Get-Module Microsoft.PowerShell.ConsoleGuiTools)) {
+    Install-Module Microsoft.PowerShell.ConsoleGuiTools -Scope CurrentUser -Force -ErrorAction SilentlyContinue
+}
+$module = (Get-Module Microsoft.PowerShell.ConsoleGuiTools -List).ModuleBase
+Add-Type -Path (Join-Path $module 'Terminal.Gui.dll') -ErrorAction SilentlyContinue
 
 # yaml support
-Install-Module powershell-yaml -Scope CurrentUser
+if (-not (Get-Module powershell-yaml)) {
+    Install-Module powershell-yaml -Scope CurrentUser -Force -ErrorAction SilentlyContinue
+}
 Import-Module powershell-yaml
 
-# some variables
+# --- variables (all $script: so closures can see them) ---
 $configPath = ".\config.yaml"
+$script:config = @{}
+$script:messages = @(@{ role = "system"; content = "you are a helpful assistant, made to answer any questions" })
+$script:output = ""
+$script:isProcessing = $false
 
-# Test for config
+# --- config loading ---
 if (Test-Path -Path $configPath -PathType Leaf) {
-
-    # read config
     Write-Output "Reading config"
     $config = Get-Content -Path $configPath -Raw | ConvertFrom-Yaml
-
-    # extract values from config
-    $ip = $config.IP
-    $key = $config.Key
-    $model = $config.Model
-
-} 
+    $script:ip = $config.IP
+    $script:key = $config.Key
+    $script:model = $config.Model
+}
 else {
+    $script:ip = Read-Host 'What is your API Domain/IP?'
+    $script:key = Read-Host 'What is your Key?'
+    $script:model = Read-Host 'What model do you want to use?'
 
-    #ask questions
-    $ip = Read-Host 'What is your API Domain/IP?'
-    $key = Read-Host 'What is your Key?'
-    $model = Read-Host 'What model do you want to use?'
-
-    # save config
     $config = @{
-        IP = $ip
-        Key = $key
-        Model = $model
+        IP = $script:ip
+        Key = $script:key
+        Model = $script:model
     }
-
-    # write to config file
-    $config | ConvertTo-Yaml -OutFile ./config.yaml -Force
-
+    $config | ConvertTo-Yaml -OutFile $configPath -Force
 }
 
-# TUI
-#[Terminal.Gui.Application]::Init()
-#$window = [Terminal.Gui.Window]::new()
-#$window.Title = "PowershellGPT"
+# --- TUI setup ---
+[Terminal.Gui.Application]::Init()
+$window = [Terminal.Gui.Window]::new()
+$window.Title = "PowershellGPT"
+
+# Chat display — use a Label with a custom Text property instead
+# because TextView.Text += doesn't work reliably in PS
+$script:chatText = ""
+$script:chatView = [Terminal.Gui.Label]::new()
+$script:chatView.X = 0
+$script:chatView.Y = 0
+$script:chatView.Width = [Terminal.Gui.Dim]::Fill()
+$script:chatView.Height = [Terminal.Gui.Dim]::Fill() - 3
+$script:chatView.CanFocus = $false
+
+# input
+$inputField = [Terminal.Gui.TextField]::new()
+$inputField.X = 0
+$inputField.Y = [Terminal.Gui.Pos]::Bottom($window) - 3
+$inputField.Width = [Terminal.Gui.Dim]::Fill() - 12
+$inputField.Height = 1
+
+# Button
+$sendButton = [Terminal.Gui.Button]::new()
+$sendButton.Text = "Send"
+$sendButton.X = [Terminal.Gui.Pos]::Right($inputField) + 1
+$sendButton.Y = [Terminal.Gui.Pos]::Bottom($window) - 3
 
 # headers
-$headers = @{
+$script:headers = @{
     "Content-Type" = "application/json"
-    "Authorization" = "Bearer $key"
+    "Authorization" = "Bearer $script:key"
 }
 
-# functions
+function Update-ChatView {
+    $script:chatView.Text = [NStack.ustring]::Make([string]$script:chatText)
+    $script:chatView.SetNeedsDisplay()
+}
+
+function Add-Chatline {
+    param ([string]$Text)
+    $script:chatText += "$Text`n"
+    Update-ChatView
+}
 
 function AI {
-    param ($promptf)
-            # add message to history
+    param ([string]$promptf)
+    try {
         $script:messages += @{ role = "user"; content = $promptf }
 
-        # new body
         $body = @{
-            model = $model
-            messages = $messages
-        } | ConvertTo-Json
+            model = $script:model
+            messages = $script:messages
+        } | ConvertTo-Json -Depth 10
 
-        #POST Request
-        $script:requestreturn = Invoke-RestMethod -Uri ($ip + "/v1/chat/completions") -Method Post -Headers $headers -Body $body
-                
-        # Extract response
-        $script:response = $requestreturn.choices[0].message.content
+        $responseObj = Invoke-RestMethod -Uri ($script:ip + "/v1/chat/completions") -Method Post -Headers $script:headers -Body $body
 
-        # add response to history
-        $script:messages += @{ role = "assistant"; content = $response }
-
-        # Output
-        $script:output = "AI: " + $response
-}
-
-function modelSelect {
-    param ($modelf)
-    $script:model = $modelf
-        # loop for config changing
-        while($dialogfinished -ne 1){
-            $changeconfig = Read-Host 'Do you want to change the config? y/n'
-            
-            if ($changeconfig -eq "y") {
-
-                # exit loop
-                $dialogfinished = 1
-
-                # change model in config
-                $script:config.Model = $model
-                $script:config | ConvertTo-Yaml -OutFile ./config.yaml -Force
-            }
-            elseif ($changeconfig -eq "n") {
-                
-                # exit loop
-                $dialogfinished = 1
-            }
-            else {
-
-                # no valid answer
-                Write-Output "Please answer with y/n"
-            }
-        }
-    
-}
-
-
-# system prompt
- $messages = @(@{ role = "system"; content = "you are a helpful assistant, made to answer any questions" })
-
-# infinite chat loop
-while ($true){
-
-    # input
-    $prompt = Read-Host 'You'
-
-    # exit
-    if ($prompt -eq "/exit") {
-        Exit
+        $script:response = $responseObj.choices[0].message.content
+        $script:messages += @{ role = "assistant"; content = $script:response }
+        $script:output = "AI: $script:response"
     }
-
-    # model selector
-    elseif ($prompt -eq "/model") {
-        modelSelect(Read-Host 'What model do you want to use?')
-    }
-
-    # normal procedure
-    else {
-        AI($prompt)
-        Write-Output ($output | ConvertFrom-Markdown -AsVT100EncodedString).VT100EncodedString.TrimEnd("`n")
-
+    catch {
+        $script:output = "Error: $_"
     }
 }
+
+# --- Event handlers (use add_Clicked, not Add_Clicked) ---
+$sendButton.add_Clicked({
+    $prompt = $inputField.Text.ToString().Trim()
+    if ([string]::IsNullOrWhiteSpace($prompt) -or $script:isProcessing) { return }
+
+    $script:isProcessing = $true
+    $sendButton.Text = "..."
+    $inputField.Text = ""
+
+    try {
+        Add-Chatline "You: $prompt"
+        AI $prompt
+        Add-Chatline $script:output
+    }
+    finally {
+        $script:isProcessing = $false
+        $sendButton.Text = "Send"
+    }
+})
+
+# Handle Enter key in the input field
+$inputField.add_KeyDown({
+    param($e)
+    if ($e.KeyEvent.Key -eq [Terminal.Gui.Key]::Enter) {
+        $sendButton.RaiseClicked()
+    }
+})
+
+# Close on ESC
+[Terminal.Gui.Application]::Top.add_KeyPress({
+    param($e)
+    if ($e.KeyEvent.Key -eq [Terminal.Gui.Key]::Esc) {
+        [Terminal.Gui.Application]::RequestStop()
+    }
+})
+
+$window.Add($chatView)
+$window.Add($inputField)
+$window.Add($sendButton)
+
+[Terminal.Gui.Application]::Top.Add($window)
+[Terminal.Gui.Application]::Run()
+[Terminal.Gui.Application]::Shutdown()
