@@ -13,7 +13,7 @@ if (-not (Get-Module powershell-yaml)) {
 }
 Import-Module powershell-yaml
 
-# --- variables (all $script: so closures can see them) ---
+# --- variables ---
 $configPath = ".\config.yaml"
 $script:config = @{}
 $script:messages = @(@{ role = "system"; content = "you are a helpful assistant, made to answer any questions" })
@@ -46,8 +46,7 @@ else {
 $window = [Terminal.Gui.Window]::new()
 $window.Title = "PowershellGPT"
 
-# Chat display — use a Label with a custom Text property instead
-# because TextView.Text += doesn't work reliably in PS
+#chatview
 $script:chatText = ""
 $script:chatView = [Terminal.Gui.Label]::new()
 $script:chatView.X = 0
@@ -68,11 +67,53 @@ $sendButton = [Terminal.Gui.Button]::new()
 $sendButton.Text = "Send"
 $sendButton.X = [Terminal.Gui.Pos]::Right($inputField) + 1
 $sendButton.Y = [Terminal.Gui.Pos]::Bottom($window) - 3
+$sendbutton.IsDefault = $true
 
-# headers
-$script:headers = @{
-    "Content-Type" = "application/json"
-    "Authorization" = "Bearer $script:key"
+#model menu
+function Show-Modelmenu {
+    param ()
+
+    $Script:changemodelconfig = $false
+    
+    $script:model_dialog = [Terminal.Gui.Dialog]::new()
+    $script:model_dialog.Title = "Model Selector"
+    $script:model_dialog.Width = 60
+    $script:model_dialog.Height = 10
+    $Script:model_dialog.X = [Terminal.Gui.Pos]::Center()
+    $Script:model_dialog.Y = [Terminal.Gui.Pos]::Center()
+
+    $script:label = [Terminal.Gui.Label]::new()
+    $script:label.Text = "What Model do you want to use?"
+    $script:label.X = 1
+    $script:label.Y = 1
+    $script:model_dialog.Add($script:label)
+
+    $script:Modelinput = [Terminal.Gui.TextField]::new()
+    $Script:Modelinput.X = 1
+    $Script:Modelinput.Y = 2
+    $Script:Modelinput.Width = [Terminal.Gui.Dim]::Fill() - 2
+    $Script:model_dialog.Add($script:Modelinput)
+
+    $Script:configCheck = [Terminal.Gui.CheckBox]::new()
+    $script:configCheck.Text = "change config?"
+    $script:configCheck.X = 1
+    $script:configCheck.Y = 4
+    $script:configCheck.Checked = $false
+    $script:model_dialog.Add($script:configCheck)
+
+    $script:submit = [Terminal.Gui.Button]::new()
+    $script:submit.Text = "Send"
+    $script:submit.IsDefault = $true
+    $script:submit.add_Clicked({
+        $script:model = [string]$Script:Modelinput.Text.ToString()
+        $script:changemodelconfig = [bool]$script:configCheck.Checked
+        $script:model_dialog.RequestStop()
+    })
+    $script:model_dialog.AddButton($script:submit)
+
+
+    [Terminal.Gui.Application]::Run($Script:model_dialog)
+
 }
 
 function Update-ChatView {
@@ -84,6 +125,22 @@ function Add-Chatline {
     param ([string]$Text)
     $script:chatText += "$Text`n"
     Update-ChatView
+}
+
+# headers
+$script:headers = @{
+    "Content-Type" = "application/json"
+    "Authorization" = "Bearer $script:key"
+}
+
+function updatemodelconfig {
+    param ()
+        $config = @{
+            IP = $script:ip
+            Key = $script:key
+            Model = $script:model
+        }
+        $config | ConvertTo-Yaml -OutFile $configPath -Force
 }
 
 function AI {
@@ -111,28 +168,29 @@ function AI {
 $sendButton.add_Clicked({
     $prompt = $inputField.Text.ToString().Trim()
     if ([string]::IsNullOrWhiteSpace($prompt) -or $script:isProcessing) { return }
-
-    $script:isProcessing = $true
-    $sendButton.Text = "..."
-    $inputField.Text = ""
-
-    try {
-        Add-Chatline "You: $prompt"
-        AI $prompt
-        Add-Chatline $script:output
+    if ($prompt -eq "/model") {
+        Show-Modelmenu
+        $inputField.Text = ""
+        if ($script:changemodelconfig -eq $true) {
+            updatemodelconfig
+        }
     }
-    finally {
-        $script:isProcessing = $false
-        $sendButton.Text = "Send"
-    }
-})
+    else {
+        $script:isProcessing = $true
+        $sendButton.Text = "..."
+        $inputField.Text = ""
 
-# Handle Enter key in the input field
-$inputField.add_KeyDown({
-    param($e)
-    if ($e.KeyEvent.Key -eq [Terminal.Gui.Key]::Enter) {
-        $sendButton.RaiseClicked()
+        try {
+            Add-Chatline "You: $prompt"
+            AI $prompt
+            Add-Chatline $script:output
+        }
+        finally {
+            $script:isProcessing = $false
+            $sendButton.Text = "Send"
+        }
     }
+
 })
 
 # Close on ESC
