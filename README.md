@@ -13,3 +13,8 @@ To run the project, just run the main.ps1 file.
 |-------|-------|
 |/exit|exit the chat|
 |/model|change the model|
+
+## Known Issues
+
+- Long AI responses get cut off at the edge of the screen
+- Chat is not scrollable
