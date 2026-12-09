@@ -1,3 +1,8 @@
+![GitHub repo size](https://img.shields.io/github/repo-size/iWombat300/PowershellGPT)
+![GitHub top language](https://img.shields.io/github/languages/top/iWombat300/PowershellGPT)
+![GitHub last commit](https://img.shields.io/github/last-commit/iWombat300/PowershellGPT?color=red)
+![Hackatime](https://hackatime.hackclub.com/api/v1/badge/U0B8C4T5QMN/iWombat300/PowershellGPT)
+
 # PowershellGPT
 AI Chat CLI for any Open AI compatible API Endpoint
 
