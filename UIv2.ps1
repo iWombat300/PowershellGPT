@@ -1,3 +1,4 @@
+using namespace System.Net.Http
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
@@ -77,11 +78,16 @@ function Add-ChatLine {
     $Chat.ScrollToCaret()
 }
 
+$script:client = [HttpClient]::new()
+$Script:client.DefaultRequestHeaders.Authorization = [Headers.AuthenticationHeaderValue]::new("Bearer", $script:key)
+$Script:client.DefaultRequestHeaders.Accept.Add([System.Net.Http.Headers.MediaTypeWithQualityHeaderValue]::new("application/json"))
+<#>
 # headers
 $script:headers = @{
     "Content-Type" = "application/json"
     "Authorization" = "Bearer $script:key"
 }
+<#>
 
 function updatemodelconfig {
     param ()
@@ -94,7 +100,45 @@ function updatemodelconfig {
 }
 
 function AI {
+    
     param ([string]$promptf)
+    try {
+        
+    $script:messages += @{ role = "user"; content = $promptf }
+
+    $body = @{
+        model = $script:model
+        messages = $script:messages
+    } | ConvertTo-Json -Depth 10
+
+    $uri = "http://" + $script:ip + "/v1/chat/completions"
+    $content = [StringContent]::new($body, [System.Text.Encoding]::UTF8,"application/json")
+
+    $task = $script:client.PostAsync($uri, $content)
+
+    $action = [Action[System.Threading.Tasks.Task[HttpResponseMessage]]]{
+        param($task)
+        if ($task.Exception) {
+            $script:output = "Error: $($task.Exception.GetBaseException().Message)"
+            return
+        }
+        $responseObj = $task.GetAwaiter().GetResult()
+        $script:response = $responseObj.choices[0].message.content
+        $script:messages += @{ role = "assistant"; content = $script:response }
+        $script:output = "AI: $script:response"
+        Add-ChatLine $script:output
+    }
+    
+    $task.ContinueWith($action, [System.Threading.Tasks.TaskContinuationOptions]::None)
+
+    }
+
+
+    catch {
+        Add-ChatLine $_
+    }
+    
+    <#>
     try {
         $script:messages += @{ role = "user"; content = $promptf }
 
@@ -112,6 +156,7 @@ function AI {
     catch {
         $script:output = "Error: $_"
     }
+    <#>
 }
 
 $btn.add_Click({
@@ -125,7 +170,6 @@ $btn.add_Click({
     $txtBox.Clear()
     $txtBox.Focus()
     AI($prompt)
-    Add-ChatLine $script:output
 })
 
 $form.Controls.Add($panel)
