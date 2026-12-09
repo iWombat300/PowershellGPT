@@ -3,10 +3,10 @@ AI Chat CLI for any Open AI compatible API Endpoint
 
 ## Installation
 1. Clone the repository
-2. run main.ps1
+2. run main.ps1 or UIv2.ps1
 
 ## Usage
-To run the project, just run the main.ps1 file.
+To run the project, just run the main.ps1 or UIv2.ps1 file.
 
 ## Commands
 |Command|Feature|
