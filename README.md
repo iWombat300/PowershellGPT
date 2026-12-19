@@ -23,5 +23,4 @@ To run the project, just run the main.ps1 or UIv2.ps1 file.
 
 - Long AI responses get cut off at the edge of the screen (fixed in UIv2)
 - Chat is not scrollable (fixed in UIv2)
-- UIv2 is very slow and buggy
 - UIv2 has no model selector
