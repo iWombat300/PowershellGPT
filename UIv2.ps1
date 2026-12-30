@@ -1,3 +1,5 @@
+#requires -Version 7
+
 # load winforms
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -29,6 +31,7 @@ $Chat.ReadOnly = $true
 $Chat.BackColor = "#1E1E1E"
 $Chat.ForeColor = "white"
 $panel.Controls.Add($Chat, 0, 0)
+$panel.SetColumnSpan($Chat, 2)
 
 # Add Input Box
 $txtBox = New-Object System.Windows.Forms.TextBox
@@ -43,7 +46,11 @@ $btn.Text = "Send"
 $btn.Dock = [System.Windows.Forms.DockStyle]::Fill
 $panel.Controls.Add($btn, 1, 1)
 
-$panel.SetColumnSpan($Chat, 2)
+
+# add objects to form
+$form.Controls.Add($panel)
+$form.AcceptButton = $btn
+$form.ActiveControl = $txtBox
 
 # variables
 $configPath = ".\config.yaml"
@@ -88,15 +95,20 @@ $script:headers = @{
     "Authorization" = "Bearer $script:key"
 }
 
-# update model in config file (currently not in use)
+# update model in variable and config file
 function Update-ModelConfig {
-    param ()
-        $config = @{
-            IP = $script:ip
-            Key = $script:key
-            Model = $script:model
-        }
-        $config | ConvertTo-Yaml -OutFile $configPath -Force
+    param (
+        [Parameter(Mandatory, Position=0)]
+        [string]$ModelIn
+    )
+
+    $script:model = $ModelIn
+    $config = @{
+        IP = $script:ip
+        Key = $script:key
+        Model = $script:model
+    }
+    $config | ConvertTo-Yaml -OutFile $configPath -Force
 }
 
 # make Button sent request
@@ -105,6 +117,81 @@ $btn.add_Click({
 
     # no input
     if ([string]::IsNullOrWhiteSpace($prompt)) {
+        return
+    }
+    elseif ($prompt -eq "/model") {
+        $script:form.Enabled = $false
+
+        # ModelMenu
+        # Form
+        $script:formModel = New-Object System.Windows.Forms.Form
+        $script:formModel.Size = New-Object System.Drawing.Size(600, 400)
+        $script:formModel.Text = "Model Selector"
+        $script:formModel.BackColor = "#1E1E1E"
+        $script:formModel.ForeColor = "white"
+
+        # Panel
+        $panelModel = New-Object System.Windows.Forms.TableLayoutPanel
+        $panelModel.Dock = [System.Windows.Forms.Dockstyle]::Fill
+        $panelModel.ColumnCount = 5
+        $panelModel.RowCount = 6
+
+        # Column and Row Sizes
+        $panelModel.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 40)))
+        $panelModel.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Absolute, 100)))
+        $panelModel.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Absolute, 30)))
+        $panelModel.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Absolute, 100)))
+        $panelModel.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 40)))
+        $panelModel.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Percent, 35)))
+        $panelModel.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Absolute, 30)))
+        $panelModel.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Absolute, 30)))
+        $panelModel.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Absolute, 15)))
+        $panelModel.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Absolute, 30)))
+        $panelModel.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Percent, 45)))
+
+        # Text Label
+        $Modeldialoglabel = New-Object System.Windows.Forms.Label
+        $Modeldialoglabel.Text = "Please enter the Model you want to use"
+        $Modeldialoglabel.Dock = [System.Windows.Forms.DockStyle]::Fill
+        $Modeldialoglabel.BackColor = "#1E1E1E"
+        $Modeldialoglabel.ForeColor = "white"
+        $panelModel.Controls.Add($Modeldialoglabel, 1,1)
+        $panelModel.SetColumnSpan($Modeldialoglabel, 3)
+
+        # Model Input
+        $script:ModelInput = New-Object System.Windows.Forms.TextBox
+        $script:ModelInput.Dock = [System.Windows.Forms.DockStyle]::Fill
+        $script:ModelInput.BackColor = "#1E1E1E"
+        $script:ModelInput.ForeColor = "white"
+        $panelModel.Controls.Add($script:ModelInput,1,2)
+        $panelModel.SetColumnSpan($script:ModelInput, 3)
+
+        # Cancel Button
+        $CancelModelDialog = New-Object System.Windows.Forms.Button
+        $CancelModelDialog.Text = "Cancel"
+        $CancelModelDialog.add_Click({
+            $Script:form.Enabled = $true
+            $script:formModel.Dispose()
+            $script:formModel = $null
+        })
+        $panelModel.Controls.Add($CancelModelDialog, 1,4)
+
+        # Confirm Button
+        $ConfirmModelDialog = New-Object System.Windows.Forms.Button
+        $ConfirmModelDialog.Text = "Confirm"
+        $ConfirmModelDialog.add_Click({
+            $Script:form.Enabled = $true
+            $ModelINP = $script:ModelInput.Text.Trim()
+            Update-ModelConfig $ModelINP
+            $script:formModel.Dispose()
+            $script:formModel = $null
+        })
+        $panelModel.Controls.Add($ConfirmModelDialog, 3,4)
+        
+        # add objects to form
+        $script:formModel.Controls.Add($panelModel)
+        $script:formModel.Show()
+
         return
     }
 
@@ -145,7 +232,7 @@ $btn.add_Click({
     $timer.Tag = @{ Ps = $ps; Handle = $handle }  #save state in timer
 
     $timer.Add_Tick({
-        param($sender, $e)
+        param($sender, $e)  
         $state = $sender.Tag
 
         # request not finished yet
@@ -182,11 +269,7 @@ $btn.add_Click({
 
 })
 
-# add objects to form
-$form.Controls.Add($panel)
-$form.AcceptButton = $btn
-$form.ActiveControl = $txtBox
 
 # run the whole thing
 [System.Windows.Forms.Application]::Run($form)
-
+if ($formModel){$formModel.Dispose()}
