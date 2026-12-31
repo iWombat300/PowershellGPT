@@ -119,13 +119,15 @@ $btn.add_Click({
     if ([string]::IsNullOrWhiteSpace($prompt)) {
         return
     }
+
+    # model
     elseif ($prompt -eq "/model") {
         $script:form.Enabled = $false
 
         # ModelMenu
         # Form
         $script:formModel = New-Object System.Windows.Forms.Form
-        $script:formModel.Size = New-Object System.Drawing.Size(600, 400)
+        $script:formModel.Size = New-Object System.Drawing.Size(450, 300)
         $script:formModel.Text = "Model Selector"
         $script:formModel.BackColor = "#1E1E1E"
         $script:formModel.ForeColor = "white"
@@ -180,8 +182,11 @@ $btn.add_Click({
         $ConfirmModelDialog = New-Object System.Windows.Forms.Button
         $ConfirmModelDialog.Text = "Confirm"
         $ConfirmModelDialog.add_Click({
-            $Script:form.Enabled = $true
             $ModelINP = $script:ModelInput.Text.Trim()
+            if ([string]::IsNullOrWhiteSpace($ModelINP)) {
+                return
+            }
+            $Script:form.Enabled = $true
             Update-ModelConfig $ModelINP
             $script:formModel.Dispose()
             $script:formModel = $null
@@ -190,6 +195,12 @@ $btn.add_Click({
         
         # add objects to form
         $script:formModel.Controls.Add($panelModel)
+        $script:formModel.ControlBox = $false
+        $script:formModel.add_FormClosing({
+            if($_.CloseReason -eq 'UserClosing'){
+                $_.Cancel = $true
+            }
+        })
         $script:formModel.Show()
 
         return
